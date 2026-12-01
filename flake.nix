@@ -42,6 +42,7 @@
           mkdir -p $out
           tar xf target/universal/spy.tgz --directory $out
           makeWrapper $out/bin/spy $out/bin/nix-spy \
+            --prefix JAVA_OPTS " " "-XX:+UseCompactObjectHeaders" \
             --set PATH ${pkgs.lib.makeBinPath [
               pkgs.gnused
               pkgs.gawk
