@@ -8,13 +8,63 @@
   const $ = (id) => document.getElementById(id);
   const show = (id, text) => { $(id).textContent = text; };
 
+  const formats = Intl.DateTimeFormat().resolvedOptions();
   const report = {
     secureContext: window.isSecureContext,
-    timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    timeZone: formats.timeZone,
     utcOffsetMinutes: -new Date().getTimezoneOffset(),
     languages: Array.from(navigator.languages || [navigator.language]).filter(Boolean),
+    // The formatting locale follows the OS regional settings in some browsers, not the UI language
+    locale: formats.locale,
+    calendar: formats.calendar,
+    numberingSystem: formats.numberingSystem,
+    hourCycle: new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hourCycle,
     webrtcAddresses: [],
   };
+  try {
+    const l = new Intl.Locale(formats.locale);
+    const week = typeof l.getWeekInfo === "function" ? l.getWeekInfo() : l.weekInfo;
+    if (week) report.firstDayOfWeek = week.firstDay;
+  } catch (e) { /* not supported */ }
+
+  // Human readable names, in the visitor's own language
+  const names = (type) => { try { return new Intl.DisplayNames([navigator.language, "en"], { type }); } catch (e) { return null; } };
+  const languageNames = names("language");
+  const regionNames = names("region");
+  const languageName = (tag) => { try { return languageNames ? `${tag} (${languageNames.of(tag)})` : tag; } catch (e) { return tag; } };
+  const regionName = (code) => { try { return regionNames ? `${regionNames.of(code)} (${code})` : code; } catch (e) { return code; } };
+  const days = ["", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+  // Chromium, secure contexts only : what the physical keys produce gives the keyboard layout away
+  async function keyboardLayout() {
+    if (!navigator.keyboard || typeof navigator.keyboard.getLayoutMap !== "function") return undefined;
+    try {
+      const map = await navigator.keyboard.getLayoutMap();
+      const k = (code) => map.get(code) || "?";
+      const family =
+        k("KeyQ") === "a" && k("KeyW") === "z" ? "azerty" :
+        k("KeyY") === "z" ? "qwertz" :
+        k("KeyQ") === "q" && k("KeyY") === "y" ? "qwerty" : "other";
+      return `${family} (Q→${k("KeyQ")} W→${k("KeyW")} Y→${k("KeyY")} M→${k("KeyM")} ;→${k("Semicolon")} [→${k("BracketLeft")})`;
+    } catch (e) {
+      return undefined;
+    }
+  }
+
+  // The local text to speech voices come with the OS and its language packs. Network voices (Chrome's
+  // Google voices) are the same for everyone, they tell nothing and are left out.
+  async function voiceLanguages() {
+    if (!window.speechSynthesis) return [];
+    let voices = speechSynthesis.getVoices();
+    if (voices.length === 0) {
+      await new Promise((resolve) => {
+        const timer = setTimeout(resolve, 1500);
+        speechSynthesis.onvoiceschanged = () => { clearTimeout(timer); resolve(); };
+      });
+      voices = speechSynthesis.getVoices();
+    }
+    return Array.from(new Set(voices.filter((v) => v.localService).map((v) => v.lang).filter(Boolean))).slice(0, 100);
+  }
 
   // Chromium only : is geolocation allowed by the page's Permissions-Policy ?
   const policy = document.permissionsPolicy || document.featurePolicy;
@@ -32,6 +82,8 @@
       });
       const receipt = await response.json();
       show("client-ip", receipt.clientIP || "unknown");
+      show("accept-language", receipt.acceptLanguage || "none");
+      show("region-hints", (receipt.regionHints || []).map(regionName).join(", ") || "none");
       show("receipt", JSON.stringify(receipt, null, 2));
     } catch (e) {
       show("receipt", `Report failed : ${e}`);
@@ -51,7 +103,15 @@
     show("secure-context", report.secureContext ? "yes" : "no, the Geolocation API is not available");
     show("policy-allows", report.policyAllows === undefined ? "unknown (only Chromium tells)" : report.policyAllows ? "yes" : "no");
     show("time-zone", `${report.timeZone} (UTC${report.utcOffsetMinutes >= 0 ? "+" : "-"}${Math.abs(report.utcOffsetMinutes) / 60})`);
-    show("languages", report.languages.join(", ") || "none");
+    show("native-language", report.languages.length ? languageName(report.languages[0]) : "unknown");
+    show("languages", report.languages.map(languageName).join(", ") || "none");
+    show("locale", report.locale ? languageName(report.locale) : "unknown");
+    show("calendar", `${report.calendar}, ${report.numberingSystem} digits, ${report.hourCycle === "h11" || report.hourCycle === "h12" ? "12" : "24"} hour clock`);
+    show("first-day", report.firstDayOfWeek ? days[report.firstDayOfWeek] : "unknown");
+    report.keyboardLayout = await keyboardLayout();
+    show("keyboard", report.keyboardLayout || "unknown (only Chromium tells)");
+    report.voices = await voiceLanguages();
+    show("voices", report.voices.join(", ") || "none");
     if (!("geolocation" in navigator)) {
       showPermission("unsupported");
     } else if (navigator.permissions && navigator.permissions.query) {

@@ -434,15 +434,30 @@ class ServiceTest extends AnyWordSpec with should.Matchers with ScalatestRouteTe
         longitude = Some(2.2945),
         accuracyMeters = Some(12.5),
         timeZone = Some("Europe/Paris"),
-        languages = List("fr-FR", "en")
+        languages = List("fr-FR", "en"),
+        locale = Some("fr-BE"),
+        keyboardLayout = Some("azerty"),
+        voices = List("fr-FR", "de-DE", "en-US")
       )
       Post("/api/mylocation", report)
-        .withHeaders(RawHeader("X-Real-IP", "10.1.2.3"))
+        .withHeaders(RawHeader("X-Real-IP", "10.1.2.3"), RawHeader("Accept-Language", "fr-CA,fr;q=0.9,en;q=0.8"))
         .addAttribute(localProxy._1, localProxy._2) ~> routes ~> check {
         val receipt = responseAs[LocationReceipt]
         receipt.report shouldBe report
         receipt.clientIP shouldBe Some("10.1.2.3")
+        receipt.acceptLanguage shouldBe Some("fr-CA,fr;q=0.9,en;q=0.8")
+        receipt.regionHints shouldBe List("FR", "BE", "CA") // voices are not hints
       }
+    }
+    "Find the region of language tags" in {
+      LocationReceipt.regionOf("fr-FR") shouldBe Some("FR")
+      LocationReceipt.regionOf("en_us") shouldBe Some("US")
+      LocationReceipt.regionOf("zh-Hant-TW") shouldBe Some("TW")
+      LocationReceipt.regionOf("es-419") shouldBe Some("419")
+      LocationReceipt.regionOf("de-CH-u-ca-gregory") shouldBe Some("CH")
+      LocationReceipt.regionOf("fr") shouldBe None
+      LocationReceipt.regionOf("zh-Hans") shouldBe None
+      LocationReceipt.acceptLanguageTags("fr-CA,fr;q=0.9, en;q=0.8") shouldBe List("fr-CA", "fr", "en")
     }
   }
 }

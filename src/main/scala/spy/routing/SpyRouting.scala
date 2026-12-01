@@ -80,15 +80,26 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
   private def coarse(d: Double): String = "%.2f".formatLocal(java.util.Locale.ROOT, d)
 
   def postMyLocation(request: ServerRequest, report: LocationReport): Future[Either[Unit, LocationReceipt]] = Future.successful {
-    val clientIP = clientInfoExtractor.clientIP(request)
-    val position = for { lat <- report.latitude; lon <- report.longitude } yield s"${coarse(lat)},${coarse(lon)}"
+    val clientIP       = clientInfoExtractor.clientIP(request)
+    val acceptLanguage = request.header("Accept-Language")
+    val regionHints    = LocationReceipt.regionHints(report, acceptLanguage)
+    val position       = for { lat <- report.latitude; lon <- report.longitude } yield s"${coarse(lat)},${coarse(lon)}"
     logger.info(
       s"Location report : ip=${clientIP.getOrElse("unknown")} outcome=${report.outcome.getOrElse("?").take(20)} " +
         s"permission=${report.permission.getOrElse("?").take(20)} position~${position.getOrElse("none")} " +
         s"accuracy=${report.accuracyMeters.map(_.round.toString).getOrElse("-")}m timeZone=${report.timeZone.getOrElse("?").take(64)} " +
+        s"locale=${report.locale.getOrElse("?").take(35)} regions=${regionHints.take(10).mkString(",")} " +
         s"webrtc=${report.webrtcAddresses.size}"
     )
-    Right(LocationReceipt(receivedOn = epochToUTCDateTime(now()).toString, clientIP = clientIP, report = report))
+    Right(
+      LocationReceipt(
+        receivedOn = epochToUTCDateTime(now()).toString,
+        clientIP = clientIP,
+        acceptLanguage = acceptLanguage,
+        regionHints = regionHints,
+        report = report
+      )
+    )
   }
 
   // Endpoints

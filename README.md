@@ -28,7 +28,10 @@ scala-cli --dep fr.janalyse::spy:1.0.7 -e 'spy.Main.main(args)'
 `/locate` shows what a web page can learn about where its visitor is, and reports it to
 `POST /api/mylocation` as a malicious page would :
 - without asking : secure context, Permissions-Policy, geolocation permission state (a permission
-  already granted to the site lets any of its pages read the position silently), time zone, languages ;
+  already granted to the site lets any of its pages read the position silently), time zone, native and
+  preferred languages, regional formats (locale, calendar, digits, clock, first day of the week),
+  keyboard layout (Chromium), local speech voices, the Accept-Language header, and the countries all
+  these language tags hint at ;
 - with the user's consent : the Geolocation API position ;
 - on demand : addresses revealed by WebRTC ICE candidates, through the `stun.l.google.com` STUN server.
 
