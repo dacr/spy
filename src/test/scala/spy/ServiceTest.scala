@@ -24,7 +24,7 @@ import org.apache.pekko.http.scaladsl.model.headers.RawHeader
 import org.apache.pekko.http.scaladsl.testkit.RouteTestTimeout
 import scala.concurrent.duration.DurationInt
 import spy.model.{ClientInfo, IpLocation, LocationReceipt, LocationReport, PrivacySignals, UserAgentDetails}
-import spy.tools.{IpGeolocator, LocationAnalysis, TimeZoneCountries}
+import spy.tools.{IpGeolocator, LocationAnalysis, LocationLog, TimeZoneCountries}
 import spy.routing.Health
 import spy.tools.JsonImplicits
 
@@ -496,6 +496,36 @@ class ServiceTest extends AnyWordSpec with should.Matchers with ScalatestRouteTe
         receipt.timeZoneCountries should contain("FR")
         receipt.warnings should have size 2
       }
+    }
+    "Log everything about a location report on one line, position rounded, nothing forged" in {
+      val report  = LocationReport(
+        outcome = Some("position"),
+        latitude = Some(48.858412),
+        longitude = Some(2.294513),
+        timeZone = Some("Europe/Paris\nFAKE log line"),
+        languages = List("fr-FR"),
+        keyboardLayout = Some("azerty"),
+        webrtcAddresses = List("86.0.0.1 public", "abc.local mDNS")
+      )
+      val receipt = LocationReceipt(
+        receivedOn = "now",
+        clientIP = Some("185.0.0.1"),
+        acceptLanguage = Some("fr-FR"),
+        regionHints = List("FR"),
+        report = report,
+        ipLocation = Some(IpLocation("185.0.0.1", Some("NL"), city = Some("Amsterdam"), asNumber = Some(9009), asOrganization = Some("M247"))),
+        warnings = List("first", "second")
+      )
+      val line    = LocationLog.describe(receipt, Some("Mozilla/5.0\r\nforged"))
+      line should not include "\n"
+      line should not include "\r"
+      line should include("position~=[48.86,2.29]")
+      line should not include "48.8584"
+      line should include("ipLocation=[Amsterdam/NL (M247 AS9009)]")
+      line should include("keyboard=[azerty]")
+      line should include("webrtc=[86.0.0.1]")
+      line should include("warnings(2)=[first | second]")
+      line should include("userAgent=[Mozilla/5.0  forged]")
     }
     "Find the region of language tags" in {
       LocationReceipt.regionOf("fr-FR") shouldBe Some("FR")

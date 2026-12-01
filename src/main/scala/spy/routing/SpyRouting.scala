@@ -19,7 +19,7 @@ import org.apache.pekko.http.scaladsl.server.Route
 import org.slf4j.LoggerFactory
 import spy.ServiceDependencies
 import spy.model.{ClientInfo, LocationReceipt, LocationReport}
-import spy.tools.{ClientInfoExtractor, DateTimeTools, IpGeolocator, LocationAnalysis, TimeZoneCountries}
+import spy.tools.{ClientInfoExtractor, DateTimeTools, IpGeolocator, LocationAnalysis, LocationLog, TimeZoneCountries}
 import sttp.tapir.*
 import sttp.tapir.json.jsoniter.*
 import sttp.tapir.model.ServerRequest
@@ -80,10 +80,7 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
       Right(clientInfo)
     }
 
-  // The position is logged at about 1km precision only : enough to see the API at work,
-  // without keeping where people precisely are in the journal. Nothing is stored.
-  private def coarse(d: Double): String = "%.2f".formatLocal(java.util.Locale.ROOT, d)
-
+  // Nothing is stored, each report is logged (LocationLog : position rounded to about 1km)
   def postMyLocation(request: ServerRequest, report: LocationReport): Future[Either[Unit, LocationReceipt]] = Future.successful {
     val clientIP          = clientInfoExtractor.clientIP(request)
     val acceptLanguage    = request.header("Accept-Language")
@@ -93,30 +90,21 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
     val webrtcLocations   = report.webrtcAddresses.flatMap(LocationAnalysis.webrtcAddress).distinct.take(10).flatMap(geolocator.locate)
     val ipDistance        = LocationAnalysis.ipDistanceKm(report, ipLocation)
     val warnings          = LocationAnalysis.warnings(report, regionHints, timeZoneCountries, ipLocation, webrtcLocations, ipDistance)
-    val position          = for { lat <- report.latitude; lon <- report.longitude } yield s"${coarse(lat)},${coarse(lon)}"
-    logger.info(
-      s"Location report : ip=${clientIP.getOrElse("unknown")} outcome=${report.outcome.getOrElse("?").take(20)} " +
-        s"permission=${report.permission.getOrElse("?").take(20)} position~${position.getOrElse("none")} " +
-        s"accuracy=${report.accuracyMeters.map(_.round.toString).getOrElse("-")}m timeZone=${report.timeZone.getOrElse("?").take(64)} " +
-        s"locale=${report.locale.getOrElse("?").take(35)} regions=${regionHints.take(10).mkString(",")} " +
-        s"webrtc=${report.webrtcAddresses.size} ipCountry=${ipLocation.flatMap(_.countryCode).getOrElse("?")} " +
-        s"ipDistance=${ipDistance.map(_.toString).getOrElse("-")}km warnings=${warnings.size}"
+    val receipt           = LocationReceipt(
+      receivedOn = epochToUTCDateTime(now()).toString,
+      clientIP = clientIP,
+      acceptLanguage = acceptLanguage,
+      regionHints = regionHints,
+      report = report,
+      timeZoneCountries = timeZoneCountries.toList.sorted,
+      ipLocation = ipLocation,
+      webrtcLocations = webrtcLocations,
+      ipDistanceKm = ipDistance,
+      warnings = warnings,
+      geolocationSource = geolocator.source
     )
-    Right(
-      LocationReceipt(
-        receivedOn = epochToUTCDateTime(now()).toString,
-        clientIP = clientIP,
-        acceptLanguage = acceptLanguage,
-        regionHints = regionHints,
-        report = report,
-        timeZoneCountries = timeZoneCountries.toList.sorted,
-        ipLocation = ipLocation,
-        webrtcLocations = webrtcLocations,
-        ipDistanceKm = ipDistance,
-        warnings = warnings,
-        geolocationSource = geolocator.source
-      )
-    )
+    logger.info(LocationLog.describe(receipt, request.header("User-Agent")))
+    Right(receipt)
   }
 
   // Endpoints
@@ -154,8 +142,8 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
     .name("mylocation")
     .description(
       "Report what a web page learnt about the browser location : geolocation permission state, position when the " +
-        "user allowed it, time zone, languages and WebRTC addresses. Used by the /locate page. Nothing is stored, " +
-        "the position is only logged rounded to about 1km."
+        "user allowed it, time zone, languages and WebRTC addresses. Used by the /locate page. Nothing is stored in " +
+        "a database, each report is logged, the position rounded to about 1km."
     )
 
   // Routes

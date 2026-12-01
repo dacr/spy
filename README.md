@@ -45,8 +45,12 @@ tzdata `zone.tab` and `zone1970.tab` (public domain). IP geolocation by [DB-IP](
 CC BY 4.0.
 
 `/locate?policy=deny` serves the same page with `Permissions-Policy: geolocation=()`, which the
-browser must enforce even when the site was allowed before. Nothing is stored, the position is only
-logged rounded to about 1km.
+browser must enforce even when the site was allowed before.
+
+Nothing is stored in a database, but each report is logged on one line (`Location report : ...`) with
+everything received and worked out : IP and its location, permission, position rounded to about 1km,
+time zone, languages, regional formats, keyboard, voices, WebRTC addresses and their locations, user
+agent and warnings. Browser supplied values are cleaned of control characters and truncated.
 
 ## Behind a reverse proxy
 
