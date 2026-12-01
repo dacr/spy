@@ -17,7 +17,7 @@ package spy.tools
 
 import com.github.plokhotnyuk.jsoniter_scala.core.JsonValueCodec
 import com.github.plokhotnyuk.jsoniter_scala.macros.{CodecMakerConfig, JsonCodecMaker}
-import spy.model.ClientInfo
+import spy.model.{ClientInfo, LocationReceipt, LocationReport}
 import spy.routing.{Health, ServiceInfo}
 
 /** jsoniter-scala codecs used by both tapir endpoints and plain pekko-http routes.
@@ -29,6 +29,8 @@ trait JsonImplicits {
   given healthCodec: JsonValueCodec[Health]           = JsonCodecMaker.make(JsonImplicits.config)
   given serviceInfoCodec: JsonValueCodec[ServiceInfo] = JsonCodecMaker.make(JsonImplicits.config)
   given clientInfoCodec: JsonValueCodec[ClientInfo]   = JsonCodecMaker.make(JsonImplicits.config)
+  given locationReportCodec: JsonValueCodec[LocationReport]   = JsonCodecMaker.make(JsonImplicits.config)
+  given locationReceiptCodec: JsonValueCodec[LocationReceipt] = JsonCodecMaker.make(JsonImplicits.config)
 }
 
 object JsonImplicits extends JsonImplicits {

@@ -23,6 +23,19 @@ scala-cli --dep fr.janalyse::spy:1.0.7 -e 'spy.Main.main(args)'
 | SPY_REVERSE_DNS_LOOKUP | Resolve client IPs to host names     | true                    |
 | SPY_TRUSTED_PROXIES  | Comma separated networks (CIDR) of the reverse proxies whose forwarding headers are trusted | loopback, private, link-local and unique-local networks |
 
+## Location test page
+
+`/locate` shows what a web page can learn about where its visitor is, and reports it to
+`POST /api/mylocation` as a malicious page would :
+- without asking : secure context, Permissions-Policy, geolocation permission state (a permission
+  already granted to the site lets any of its pages read the position silently), time zone, languages ;
+- with the user's consent : the Geolocation API position ;
+- on demand : addresses revealed by WebRTC ICE candidates, through the `stun.l.google.com` STUN server.
+
+`/locate?policy=deny` serves the same page with `Permissions-Policy: geolocation=()`, which the
+browser must enforce even when the site was allowed before. Nothing is stored, the position is only
+logged rounded to about 1km.
+
 ## Behind a reverse proxy
 
 spy works with or without a reverse proxy, the mode is decided for each request : forwarding

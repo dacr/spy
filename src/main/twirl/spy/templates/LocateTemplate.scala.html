@@ -1,0 +1,86 @@
+@import spy.routing.HomeContext
+@(home: HomeContext, policyDenied: Boolean)
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no">
+    <link href="@home.context.base/assets/bootstrap/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="icon" type="image/png" href="@home.context.base/images/logo-base-32.png">
+    <title>@home.context.title - where are you ?</title>
+  </head>
+  <body id="locate" data-base="@home.context.base" data-policy-denied="@policyDenied">
+    <div class="container py-4">
+      <h1 class="display-6"><a href="@home.context.base/"><img src="@home.context.base/images/logo-base-64.png"/></a> Can this page find out where you are ?</h1>
+
+      <p class="lead">
+        A web page can't read your position without your consent : the browser asks you first, and only on
+        secure (HTTPS) pages. This page shows what it can learn <b>without</b> asking, then what it gets
+        <b>if</b> you allow it. Everything it learns is sent to the server and shown back to you, as a
+        malicious page would do. Nothing is stored, the server only logs your position rounded to about 1km.
+      </p>
+
+      @if(policyDenied) {
+        <div class="alert alert-warning">
+          This page is served with <code>Permissions-Policy: geolocation=()</code> : the browser must refuse
+          to locate you, even if you allowed this site before.
+          <a href="@home.context.base/locate">Back to the normal page</a>.
+        </div>
+      } else {
+        <p>
+          Variant : <a href="@home.context.base/locate?policy=deny">the same page served with
+          <code>Permissions-Policy: geolocation=()</code></a>, the header a site sends to forbid geolocation
+          to its own pages.
+        </p>
+      }
+
+      <h2 class="h4 mt-4">1. Learnt without asking</h2>
+      <table class="table table-sm">
+        <tbody>
+          <tr><th class="w-25">Secure context</th><td id="secure-context">?</td></tr>
+          <tr><th>Policy allows geolocation</th><td id="policy-allows">?</td></tr>
+          <tr><th>Geolocation permission</th><td id="permission">?</td></tr>
+          <tr><th>Time zone</th><td id="time-zone">?</td></tr>
+          <tr><th>Languages</th><td id="languages">?</td></tr>
+          <tr><th>Your IP, seen by the server</th><td id="client-ip">?</td></tr>
+        </tbody>
+      </table>
+      <div id="granted-warning" class="alert alert-danger d-none">
+        You already allowed this site to locate you : any of its pages can now read your position
+        <b>without asking again</b>. Revoke it from the padlock in the address bar.
+      </div>
+
+      <h2 class="h4 mt-4">2. Your position, if you allow it</h2>
+      <p>
+        <button id="locate-me" class="btn btn-primary">Locate me</button>
+        <span id="locate-status" class="ms-2"></span>
+      </p>
+      <table id="position" class="table table-sm d-none">
+        <tbody>
+          <tr><th class="w-25">Latitude, longitude</th><td id="lat-lon"></td></tr>
+          <tr><th>Accuracy</th><td id="accuracy"></td></tr>
+          <tr><th>Altitude</th><td id="altitude"></td></tr>
+          <tr><th>Speed, heading</th><td id="speed-heading"></td></tr>
+          <tr><th>On a map</th><td><a id="map-link" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></td></tr>
+        </tbody>
+      </table>
+
+      <h2 class="h4 mt-4">3. Your addresses through WebRTC</h2>
+      <p>
+        WebRTC can reveal your local network addresses, and your public one even behind some VPNs. This test asks
+        a public STUN server (<code>stun.l.google.com</code>) how it sees you.
+        <button id="webrtc" class="btn btn-outline-secondary btn-sm ms-2">Run the WebRTC test</button>
+      </p>
+      <ul id="webrtc-addresses"></ul>
+
+      <h2 class="h4 mt-4">What the server received</h2>
+      <pre id="receipt" class="bg-light p-3 rounded small"></pre>
+
+      <p class="text-end"><small><i>
+        <a href="@home.context.projectURL">@home.context.appcode</a> @home.context.buildVersion
+      </i></small></p>
+    </div>
+
+    <script src="@home.context.base/js/locate.js"></script>
+  </body>
+</html>

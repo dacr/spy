@@ -23,7 +23,7 @@ import java.net.InetAddress
 import org.apache.pekko.http.scaladsl.model.headers.RawHeader
 import org.apache.pekko.http.scaladsl.testkit.RouteTestTimeout
 import scala.concurrent.duration.DurationInt
-import spy.model.{ClientInfo, PrivacySignals, UserAgentDetails}
+import spy.model.{ClientInfo, LocationReceipt, LocationReport, PrivacySignals, UserAgentDetails}
 import spy.routing.Health
 import spy.tools.JsonImplicits
 
@@ -407,6 +407,41 @@ class ServiceTest extends AnyWordSpec with should.Matchers with ScalatestRouteTe
         info.clientIP shouldBe Some("10.1.2.3")
         info.clientIPSource shouldBe Some("X-Real-IP")
         info.clientIPDetails.map(_.privateRange) shouldBe Some(true)
+      }
+    }
+    "Serve the location test page, without restricting geolocation by default" in {
+      Get("/locate") ~> routes ~> check {
+        responseAs[String] should include("Locate me")
+        responseAs[String] should include("/js/locate.js")
+        header("Permissions-Policy") shouldBe None
+      }
+      Get("/js/locate.js") ~> routes ~> check {
+        responseAs[String] should include("getCurrentPosition")
+      }
+    }
+    "Serve the location test page with geolocation forbidden on demand" in {
+      Get("/locate?policy=deny") ~> routes ~> check {
+        header("Permissions-Policy").map(_.value) shouldBe Some("geolocation=()")
+        responseAs[String] should include("must refuse")
+      }
+    }
+    "Echo a location report with the client IP seen by the server" in {
+      import com.github.pjfanning.pekkohttpjsoniterscala.JsoniterScalaSupport.*
+      val report = LocationReport(
+        permission = Some("granted"),
+        outcome = Some("position"),
+        latitude = Some(48.8584),
+        longitude = Some(2.2945),
+        accuracyMeters = Some(12.5),
+        timeZone = Some("Europe/Paris"),
+        languages = List("fr-FR", "en")
+      )
+      Post("/api/mylocation", report)
+        .withHeaders(RawHeader("X-Real-IP", "10.1.2.3"))
+        .addAttribute(localProxy._1, localProxy._2) ~> routes ~> check {
+        val receipt = responseAs[LocationReceipt]
+        receipt.report shouldBe report
+        receipt.clientIP shouldBe Some("10.1.2.3")
       }
     }
   }

@@ -18,7 +18,7 @@ package spy.routing
 import org.apache.pekko.http.scaladsl.server.Route
 import org.slf4j.LoggerFactory
 import spy.ServiceDependencies
-import spy.model.ClientInfo
+import spy.model.{ClientInfo, LocationReceipt, LocationReport}
 import spy.tools.{ClientInfoExtractor, DateTimeTools}
 import sttp.tapir.*
 import sttp.tapir.json.jsoniter.*
@@ -75,6 +75,22 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
       Right(clientInfo)
     }
 
+  // The position is logged at about 1km precision only : enough to see the API at work,
+  // without keeping where people precisely are in the journal. Nothing is stored.
+  private def coarse(d: Double): String = "%.2f".formatLocal(java.util.Locale.ROOT, d)
+
+  def postMyLocation(request: ServerRequest, report: LocationReport): Future[Either[Unit, LocationReceipt]] = Future.successful {
+    val clientIP = clientInfoExtractor.clientIP(request)
+    val position = for { lat <- report.latitude; lon <- report.longitude } yield s"${coarse(lat)},${coarse(lon)}"
+    logger.info(
+      s"Location report : ip=${clientIP.getOrElse("unknown")} outcome=${report.outcome.getOrElse("?").take(20)} " +
+        s"permission=${report.permission.getOrElse("?").take(20)} position~${position.getOrElse("none")} " +
+        s"accuracy=${report.accuracyMeters.map(_.round.toString).getOrElse("-")}m timeZone=${report.timeZone.getOrElse("?").take(64)} " +
+        s"webrtc=${report.webrtcAddresses.size}"
+    )
+    Right(LocationReceipt(receivedOn = epochToUTCDateTime(now()).toString, clientIP = clientIP, report = report))
+  }
+
   // Endpoints
   val infoEndpoint = endpoint.get
     .in("api" / "info")
@@ -102,12 +118,25 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
         "(sensitive header values are redacted). Absent information is not rendered."
     )
 
-  // Routes
-  val infoRoute     = PekkoHttpServerInterpreter().toRoute(infoEndpoint.serverLogic(_ => getServiceInfo))
-  val myipRoute     = PekkoHttpServerInterpreter().toRoute(myipEndpoint.serverLogic(getMyIp))
-  val myclientRoute = PekkoHttpServerInterpreter().toRoute(myclientEndpoint.serverLogic(getMyClient))
+  val mylocationEndpoint = endpoint.post
+    .in("api" / "mylocation")
+    .in(extractFromRequest(identity))
+    .in(jsonBody[LocationReport].description("what the browser revealed, see the /locate page"))
+    .out(jsonBody[LocationReceipt].description("the received report, with the client IP seen by the server"))
+    .name("mylocation")
+    .description(
+      "Report what a web page learnt about the browser location : geolocation permission state, position when the " +
+        "user allowed it, time zone, languages and WebRTC addresses. Used by the /locate page. Nothing is stored, " +
+        "the position is only logged rounded to about 1km."
+    )
 
-  val endpoints = List(infoEndpoint, myipEndpoint, myclientEndpoint)
+  // Routes
+  val infoRoute       = PekkoHttpServerInterpreter().toRoute(infoEndpoint.serverLogic(_ => getServiceInfo))
+  val myipRoute       = PekkoHttpServerInterpreter().toRoute(myipEndpoint.serverLogic(getMyIp))
+  val myclientRoute   = PekkoHttpServerInterpreter().toRoute(myclientEndpoint.serverLogic(getMyClient))
+  val mylocationRoute = PekkoHttpServerInterpreter().toRoute(mylocationEndpoint.serverLogic(postMyLocation.tupled))
+
+  val endpoints = List(infoEndpoint, myipEndpoint, myclientEndpoint, mylocationEndpoint)
 
   // no input of these endpoints can fail to decode : no generic "400 Invalid value" response in the documentation
   private val docsOptions = OpenAPIDocsOptions.default.copy(defaultDecodeFailureOutput = _ => None)
@@ -118,6 +147,6 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
 
   override def routes: Route = {
     import org.apache.pekko.http.scaladsl.server.Directives.concat
-    concat(infoRoute, myipRoute, myclientRoute, swaggerRoute)
+    concat(infoRoute, myipRoute, myclientRoute, mylocationRoute, swaggerRoute)
   }
 }
