@@ -27,6 +27,7 @@ lazy val versions = new {
   val commonsio       = "2.22.0"
   val webjarsLocator  = "0.52"
   val tapir           = "1.14.1"
+  val maxmindDb       = "4.2.0"
 }
 
 // client side dependencies
@@ -40,6 +41,7 @@ libraryDependencies ++= Seq(
 // server side dependencies
 libraryDependencies ++= Seq(
   "com.github.pureconfig"       %% "pureconfig-core"         % versions.pureConfig,
+  "com.maxmind.db"               % "maxmind-db"              % versions.maxmindDb,
   "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-core"   % versions.jsoniter,
   "com.github.plokhotnyuk.jsoniter-scala" %% "jsoniter-scala-macros" % versions.jsoniter % "compile-internal",
   "org.apache.pekko"            %% "pekko-actor-typed"       % versions.pekko,

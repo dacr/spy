@@ -19,7 +19,7 @@ import org.apache.pekko.http.scaladsl.server.Route
 import org.slf4j.LoggerFactory
 import spy.ServiceDependencies
 import spy.model.{ClientInfo, LocationReceipt, LocationReport}
-import spy.tools.{ClientInfoExtractor, DateTimeTools}
+import spy.tools.{ClientInfoExtractor, DateTimeTools, IpGeolocator, LocationAnalysis, TimeZoneCountries}
 import sttp.tapir.*
 import sttp.tapir.json.jsoniter.*
 import sttp.tapir.model.ServerRequest
@@ -69,6 +69,11 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
     trustedProxies = dependencies.config.spy.behavior.trustedProxiesList
   )
 
+  val geolocator = IpGeolocator(
+    cityDatabase = dependencies.config.spy.behavior.geoipCityDatabase,
+    asnDatabase = dependencies.config.spy.behavior.geoipAsnDatabase
+  )
+
   def getMyClient(request: ServerRequest): Future[Either[Unit, ClientInfo]] =
     clientInfoExtractor.extract(request).map { clientInfo =>
       logger.info(s"ClientInfo returned to client : ip=${clientInfo.clientIP.getOrElse("unknown")} userAgent=${clientInfo.userAgent.getOrElse("unknown")}")
@@ -80,16 +85,22 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
   private def coarse(d: Double): String = "%.2f".formatLocal(java.util.Locale.ROOT, d)
 
   def postMyLocation(request: ServerRequest, report: LocationReport): Future[Either[Unit, LocationReceipt]] = Future.successful {
-    val clientIP       = clientInfoExtractor.clientIP(request)
-    val acceptLanguage = request.header("Accept-Language")
-    val regionHints    = LocationReceipt.regionHints(report, acceptLanguage)
-    val position       = for { lat <- report.latitude; lon <- report.longitude } yield s"${coarse(lat)},${coarse(lon)}"
+    val clientIP          = clientInfoExtractor.clientIP(request)
+    val acceptLanguage    = request.header("Accept-Language")
+    val regionHints       = LocationReceipt.regionHints(report, acceptLanguage)
+    val timeZoneCountries = report.timeZone.map(TimeZoneCountries.countries).getOrElse(Set.empty)
+    val ipLocation        = clientIP.flatMap(geolocator.locate)
+    val webrtcLocations   = report.webrtcAddresses.flatMap(LocationAnalysis.webrtcAddress).distinct.take(10).flatMap(geolocator.locate)
+    val ipDistance        = LocationAnalysis.ipDistanceKm(report, ipLocation)
+    val warnings          = LocationAnalysis.warnings(report, regionHints, timeZoneCountries, ipLocation, webrtcLocations, ipDistance)
+    val position          = for { lat <- report.latitude; lon <- report.longitude } yield s"${coarse(lat)},${coarse(lon)}"
     logger.info(
       s"Location report : ip=${clientIP.getOrElse("unknown")} outcome=${report.outcome.getOrElse("?").take(20)} " +
         s"permission=${report.permission.getOrElse("?").take(20)} position~${position.getOrElse("none")} " +
         s"accuracy=${report.accuracyMeters.map(_.round.toString).getOrElse("-")}m timeZone=${report.timeZone.getOrElse("?").take(64)} " +
         s"locale=${report.locale.getOrElse("?").take(35)} regions=${regionHints.take(10).mkString(",")} " +
-        s"webrtc=${report.webrtcAddresses.size}"
+        s"webrtc=${report.webrtcAddresses.size} ipCountry=${ipLocation.flatMap(_.countryCode).getOrElse("?")} " +
+        s"ipDistance=${ipDistance.map(_.toString).getOrElse("-")}km warnings=${warnings.size}"
     )
     Right(
       LocationReceipt(
@@ -97,7 +108,13 @@ case class SpyRouting(dependencies: ServiceDependencies) extends Routing with Da
         clientIP = clientIP,
         acceptLanguage = acceptLanguage,
         regionHints = regionHints,
-        report = report
+        report = report,
+        timeZoneCountries = timeZoneCountries.toList.sorted,
+        ipLocation = ipLocation,
+        webrtcLocations = webrtcLocations,
+        ipDistanceKm = ipDistance,
+        warnings = warnings,
+        geolocationSource = geolocator.source
       )
     )
   }

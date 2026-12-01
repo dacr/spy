@@ -21,6 +21,7 @@
     hourCycle: new Intl.DateTimeFormat(undefined, { hour: "numeric" }).resolvedOptions().hourCycle,
     webrtcAddresses: [],
   };
+  const timeZoneText = `${report.timeZone} (UTC${report.utcOffsetMinutes >= 0 ? "+" : "-"}${Math.abs(report.utcOffsetMinutes) / 60})`;
   try {
     const l = new Intl.Locale(formats.locale);
     const week = typeof l.getWeekInfo === "function" ? l.getWeekInfo() : l.weekInfo;
@@ -84,6 +85,7 @@
       show("client-ip", receipt.clientIP || "unknown");
       show("accept-language", receipt.acceptLanguage || "none");
       show("region-hints", (receipt.regionHints || []).map(regionName).join(", ") || "none");
+      showGeolocation(receipt);
       show("receipt", JSON.stringify(receipt, null, 2));
     } catch (e) {
       show("receipt", `Report failed : ${e}`);
@@ -92,6 +94,31 @@
 
   // The permission is remembered for the site, the page policy can still forbid it to this page
   const blockedByPolicy = report.policyAllows === false || body.dataset.policyDenied === "true";
+
+  const place = (l) => [l.city, l.region, l.countryCode ? regionName(l.countryCode) : l.country].filter(Boolean).join(", ");
+  const network = (l) => (l.asOrganization ? `${l.asOrganization}${l.asNumber ? ` (AS${l.asNumber})` : ""}` : "unknown");
+  const item = (text) => Object.assign(document.createElement("li"), { textContent: text });
+
+  function showGeolocation(receipt) {
+    const ip = receipt.ipLocation;
+    const located = Boolean(receipt.geolocationSource);
+    show("ip-location", ip ? place(ip) || "unknown" : located ? "not located (private or unknown address)" : "no IP geolocation database");
+    show("ip-network", ip ? network(ip) : "unknown");
+    if (receipt.timeZoneCountries && receipt.timeZoneCountries.length) {
+      show("time-zone", `${timeZoneText}, used in ${receipt.timeZoneCountries.map(regionName).join(", ")}`);
+    }
+    const warnings = receipt.warnings || [];
+    $("warnings-list").replaceChildren(...warnings.map(item));
+    $("warnings").classList.toggle("d-none", warnings.length === 0);
+    if (receipt.ipDistanceKm !== undefined) show("ip-distance", `${receipt.ipDistanceKm} km`);
+    $("webrtc-locations").replaceChildren(
+      ...(receipt.webrtcLocations || []).map((l) => item(`↳ ${l.ip} : ${place(l) || "unknown place"}, ${network(l)}`))
+    );
+    if (located) {
+      show("geoip-databases", receipt.geolocationSource);
+      $("geoip-source").classList.remove("d-none");
+    }
+  }
 
   function showPermission(state) {
     report.permission = state;
@@ -102,7 +129,7 @@
   async function passive() {
     show("secure-context", report.secureContext ? "yes" : "no, the Geolocation API is not available");
     show("policy-allows", report.policyAllows === undefined ? "unknown (only Chromium tells)" : report.policyAllows ? "yes" : "no");
-    show("time-zone", `${report.timeZone} (UTC${report.utcOffsetMinutes >= 0 ? "+" : "-"}${Math.abs(report.utcOffsetMinutes) / 60})`);
+    show("time-zone", timeZoneText);
     show("native-language", report.languages.length ? languageName(report.languages[0]) : "unknown");
     show("languages", report.languages.map(languageName).join(", ") || "none");
     show("locale", report.locale ? languageName(report.locale) : "unknown");

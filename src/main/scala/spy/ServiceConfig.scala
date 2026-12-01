@@ -53,7 +53,9 @@ case class FileSystemStorageConfig(
 case class Behavior(
   fileSystemStorage: FileSystemStorageConfig,
   reverseDnsLookup: Boolean,
-  trustedProxies: String // comma separated networks (CIDR) of the reverse proxies whose forwarding headers are trusted
+  trustedProxies: String, // comma separated networks (CIDR) of the reverse proxies whose forwarding headers are trusted
+  geoipCityDatabase: Option[String] = None, // MaxMind DB format (.mmdb) files, DB-IP City Lite and ASN Lite
+  geoipAsnDatabase: Option[String] = None
 ) derives ConfigReader {
   def trustedProxiesList: List[String] = trustedProxies.split(",").toList.map(_.trim).filter(_.nonEmpty)
 }

@@ -50,9 +50,15 @@
           <tr><th>Local speech voices (OS language packs)</th><td id="voices">?</td></tr>
           <tr><th>Accept-Language header</th><td id="accept-language">?</td></tr>
           <tr><th>Your IP, seen by the server</th><td id="client-ip">?</td></tr>
-          <tr class="table-warning"><th>Countries hinted</th><td id="region-hints">?</td></tr>
+          <tr class="table-warning"><th>Your IP location</th><td id="ip-location">?</td></tr>
+          <tr><th>Your network operator</th><td id="ip-network">?</td></tr>
+          <tr class="table-warning"><th>Countries hinted by your languages</th><td id="region-hints">?</td></tr>
         </tbody>
       </table>
+      <div id="warnings" class="alert alert-warning d-none">
+        <b>Inconsistencies</b>, giving away a VPN, a proxy or a traveller :
+        <ul id="warnings-list" class="mb-0"></ul>
+      </div>
       <div id="granted-warning" class="alert alert-danger d-none">
         You already allowed this site to locate you : any of its pages can now read your position
         <b>without asking again</b>. Revoke it from the padlock in the address bar.
@@ -69,6 +75,7 @@
           <tr><th>Accuracy</th><td id="accuracy"></td></tr>
           <tr><th>Altitude</th><td id="altitude"></td></tr>
           <tr><th>Speed, heading</th><td id="speed-heading"></td></tr>
+          <tr><th>Distance to your IP location</th><td id="ip-distance">-</td></tr>
           <tr><th>On a map</th><td><a id="map-link" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></td></tr>
         </tbody>
       </table>
@@ -80,10 +87,15 @@
         <button id="webrtc" class="btn btn-outline-secondary btn-sm ms-2">Run the WebRTC test</button>
       </p>
       <ul id="webrtc-addresses"></ul>
+      <ul id="webrtc-locations" class="list-unstyled ms-3"></ul>
 
       <h2 class="h4 mt-4">What the server received</h2>
-      <pre id="receipt" class="bg-light p-3 rounded small"></pre>
+      <pre id="receipt" class="bg-light p-3 rounded small" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre>
 
+      <p id="geoip-source" class="small text-muted d-none">
+        <a href="https://db-ip.com">IP Geolocation by DB-IP</a> (<span id="geoip-databases"></span>), licensed under
+        <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.
+      </p>
       <p class="text-end"><small><i>
         <a href="@home.context.projectURL">@home.context.appcode</a> @home.context.buildVersion
       </i></small></p>

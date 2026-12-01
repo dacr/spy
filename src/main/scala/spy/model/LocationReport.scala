@@ -40,6 +40,20 @@ case class LocationReport(
   webrtcAddresses: List[String] = Nil
 )
 
+/** Where an IP address is, according to the IP geolocation databases */
+case class IpLocation(
+  ip: String,
+  countryCode: Option[String] = None,
+  country: Option[String] = None,
+  continent: Option[String] = None,
+  region: Option[String] = None,
+  city: Option[String] = None,
+  latitude: Option[Double] = None,
+  longitude: Option[Double] = None,
+  asNumber: Option[Long] = None,
+  asOrganization: Option[String] = None
+)
+
 /** The server's answer : what it received, together with what it sees by itself.
   *
   * @param acceptLanguage
@@ -47,13 +61,31 @@ case class LocationReport(
   * @param regionHints
   *   country codes found in the language settings of the user (navigator, formatting locale, Accept-Language),
   *   in that order. Voices are left out : installing a language pack doesn't mean living there.
+  * @param timeZoneCountries
+  *   the countries using the reported time zone
+  * @param ipLocation
+  *   where the IP address of the request is
+  * @param webrtcLocations
+  *   where the public addresses revealed by WebRTC are
+  * @param ipDistanceKm
+  *   distance between the position given by the browser and the IP location
+  * @param warnings
+  *   inconsistencies between all of this : VPN, proxy, traveller...
+  * @param geolocationSource
+  *   the IP geolocation databases used
   */
 case class LocationReceipt(
   receivedOn: String,
   clientIP: Option[String],
   acceptLanguage: Option[String],
   regionHints: List[String],
-  report: LocationReport
+  report: LocationReport,
+  timeZoneCountries: List[String] = Nil,
+  ipLocation: Option[IpLocation] = None,
+  webrtcLocations: List[IpLocation] = Nil,
+  ipDistanceKm: Option[Long] = None,
+  warnings: List[String] = Nil,
+  geolocationSource: Option[String] = None
 )
 
 object LocationReceipt {

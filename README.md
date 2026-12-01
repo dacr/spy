@@ -22,6 +22,8 @@ scala-cli --dep fr.janalyse::spy:1.0.7 -e 'spy.Main.main(args)'
 | SPY_STORE_PATH       | Where data is stored                   | "/tmp/spy-data"         |
 | SPY_REVERSE_DNS_LOOKUP | Resolve client IPs to host names     | true                    |
 | SPY_TRUSTED_PROXIES  | Comma separated networks (CIDR) of the reverse proxies whose forwarding headers are trusted | loopback, private, link-local and unique-local networks |
+| SPY_GEOIP_CITY_DATABASE | IP geolocation database, MaxMind DB format (DB-IP City Lite, nixpkgs `dbip-city-lite`) | none, IPs not located (the nix module and dev shell set it) |
+| SPY_GEOIP_ASN_DATABASE  | IP to network operator database, MaxMind DB format (DB-IP ASN Lite, nixpkgs `dbip-asn-lite`) | none (the nix module and dev shell set it) |
 
 ## Location test page
 
@@ -34,6 +36,13 @@ scala-cli --dep fr.janalyse::spy:1.0.7 -e 'spy.Main.main(args)'
   these language tags hint at ;
 - with the user's consent : the Geolocation API position ;
 - on demand : addresses revealed by WebRTC ICE candidates, through the `stun.l.google.com` STUN server.
+
+The server locates the client IP and the WebRTC public addresses (country, region, city, network
+operator) and cross checks everything : a time zone or language settings not matching the IP
+country, WebRTC addresses on another network or in another country than the request (a bypassed
+VPN or proxy), a browser position far from the IP location. The time zone countries come from the
+tzdata `zone.tab` and `zone1970.tab` (public domain). IP geolocation by [DB-IP](https://db-ip.com),
+CC BY 4.0.
 
 `/locate?policy=deny` serves the same page with `Permissions-Policy: geolocation=()`, which the
 browser must enforce even when the site was allowed before. Nothing is stored, the position is only

@@ -23,7 +23,8 @@ import java.net.InetAddress
 import org.apache.pekko.http.scaladsl.model.headers.RawHeader
 import org.apache.pekko.http.scaladsl.testkit.RouteTestTimeout
 import scala.concurrent.duration.DurationInt
-import spy.model.{ClientInfo, LocationReceipt, LocationReport, PrivacySignals, UserAgentDetails}
+import spy.model.{ClientInfo, IpLocation, LocationReceipt, LocationReport, PrivacySignals, UserAgentDetails}
+import spy.tools.{IpGeolocator, LocationAnalysis, TimeZoneCountries}
 import spy.routing.Health
 import spy.tools.JsonImplicits
 
@@ -447,6 +448,53 @@ class ServiceTest extends AnyWordSpec with should.Matchers with ScalatestRouteTe
         receipt.clientIP shouldBe Some("10.1.2.3")
         receipt.acceptLanguage shouldBe Some("fr-CA,fr;q=0.9,en;q=0.8")
         receipt.regionHints shouldBe List("FR", "BE", "CA") // voices are not hints
+      }
+    }
+    "Find the countries of time zones" in {
+      TimeZoneCountries.countries("Europe/Paris") should contain allOf ("FR", "MC")
+      TimeZoneCountries.countries("Europe/Luxembourg") shouldBe Set("LU")
+      TimeZoneCountries.countries("America/New_York") shouldBe Set("US")
+      TimeZoneCountries.countries("Etc/UTC") shouldBe empty
+    }
+    "Spot inconsistencies between the time zone, the languages, WebRTC, the position and the IP location" in {
+      val paris    = IpLocation("86.0.0.1", Some("FR"), Some("France"), latitude = Some(48.85), longitude = Some(2.35), asNumber = Some(3215), asOrganization = Some("Orange"))
+      val vpn      = IpLocation("185.0.0.1", Some("NL"), Some("Netherlands"), latitude = Some(52.37), longitude = Some(4.89), asNumber = Some(9009), asOrganization = Some("M247"))
+      val parisV6  = paris.copy(ip = "2a01::1")
+      val report   = LocationReport(timeZone = Some("Europe/Paris"), latitude = Some(48.85), longitude = Some(2.35))
+      val tzFrance = TimeZoneCountries.countries("Europe/Paris")
+      // consistent : nothing to say, and the IPv6 address of the same network is not a VPN
+      LocationAnalysis.warnings(report, List("FR"), tzFrance, Some(paris), List(parisV6), Some(0)) shouldBe empty
+      // behind a VPN
+      val distance = LocationAnalysis.ipDistanceKm(report, Some(vpn))
+      distance.get shouldBe 430L +- 10L
+      val warnings = LocationAnalysis.warnings(report, List("FR"), tzFrance, Some(vpn), List(paris), distance)
+      warnings should have size 4
+      warnings.mkString should (include("time zone") and include("language settings") and include("WebRTC") and include("km away"))
+      LocationAnalysis.webrtcAddress("[2a01:cb08::1] (public, as seen by the STUN server)") shouldBe Some("[2a01:cb08::1]")
+      LocationAnalysis.webrtcAddress("297c9edf.local (mDNS name hiding a local address)") shouldBe None
+    }
+    "Locate IP addresses, when the IP geolocation databases are available" in {
+      val behavior = ServiceDependencies.defaults.config.spy.behavior
+      assume(behavior.geoipCityDatabase.isDefined, "SPY_GEOIP_CITY_DATABASE not set (nix develop sets it)")
+      val geolocator = IpGeolocator(behavior.geoipCityDatabase, behavior.geoipAsnDatabase)
+      val google     = geolocator.locate("8.8.8.8").get
+      google.countryCode shouldBe Some("US")
+      google.asOrganization.get should include("Google")
+      geolocator.locate("[2001:4860:4860::8888]").flatMap(_.asOrganization).get should include("Google")
+      geolocator.locate("10.1.2.3") shouldBe None
+      geolocator.locate("localhost") shouldBe None // never resolved
+      geolocator.source.get should include("DBIP")
+    }
+    "Warn about a report inconsistent with the IP location" in {
+      assume(ServiceDependencies.defaults.config.spy.behavior.geoipCityDatabase.isDefined, "no IP geolocation database")
+      import com.github.pjfanning.pekkohttpjsoniterscala.JsoniterScalaSupport.*
+      Post("/api/mylocation", LocationReport(timeZone = Some("Europe/Paris"), languages = List("fr-FR")))
+        .withHeaders(RawHeader("X-Real-IP", "8.8.8.8"))
+        .addAttribute(localProxy._1, localProxy._2) ~> routes ~> check {
+        val receipt = responseAs[LocationReceipt]
+        receipt.ipLocation.flatMap(_.countryCode) shouldBe Some("US")
+        receipt.timeZoneCountries should contain("FR")
+        receipt.warnings should have size 2
       }
     }
     "Find the region of language tags" in {

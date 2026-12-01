@@ -22,6 +22,9 @@
         pkgs.jdk25
         pkgs.hello
       ];
+      # IP geolocation databases, for local runs and tests
+      SPY_GEOIP_CITY_DATABASE = "${pkgs.dbip-city-lite}/share/dbip/dbip-city-lite.mmdb";
+      SPY_GEOIP_ASN_DATABASE  = "${pkgs.dbip-asn-lite}/share/dbip/dbip-asn-lite.mmdb";
     };
 
     # ---------------------------------------------------------------------------
@@ -30,7 +33,7 @@
     packages.default = (sbt.mkSbtDerivation.${system}.withOverrides { sbt = sbt-jdk; }) {
       pname = "nix-spy";
       version = builtins.elemAt (builtins.match ''[^"]+"(.*)".*'' (builtins.readFile ./version.sbt)) 0;
-      depsSha256 = "sha256-a76pEL2KzrBHjti6c6zcPJkbwDPGnC6U97C+Ysy8Vx0=";
+      depsSha256 = "sha256-a6K38nMBwp8KMNz2MO0xnaXRdlfAKOg8Jt4R2SL43Is=";
 
       src = ./.;
 
@@ -88,6 +91,16 @@
             description = "where spy stores its data";
             default = "/tmp/spy-cache-data";
           };
+          geoipCityDatabase = lib.mkOption {
+            type = lib.types.str;
+            description = "IP geolocation city database (MaxMind DB format), empty to disable";
+            default = "${pkgs.dbip-city-lite}/share/dbip/dbip-city-lite.mmdb";
+          };
+          geoipAsnDatabase = lib.mkOption {
+            type = lib.types.str;
+            description = "IP to network operator (ASN) database (MaxMind DB format), empty to disable";
+            default = "${pkgs.dbip-asn-lite}/share/dbip/dbip-asn-lite.mmdb";
+          };
         };
       };
       config = lib.mkIf config.services.spy.enable {
@@ -102,6 +115,8 @@
             SPY_PREFIX      = config.services.spy.prefix;
             SPY_URL         = config.services.spy.url;
             SPY_STORE_PATH  = config.services.spy.datastore;
+            SPY_GEOIP_CITY_DATABASE = config.services.spy.geoipCityDatabase;
+            SPY_GEOIP_ASN_DATABASE  = config.services.spy.geoipAsnDatabase;
           };
           serviceConfig = {
             ExecStart = "${self.packages.${pkgs.system}.default}/bin/nix-spy";
