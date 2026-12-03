@@ -19,6 +19,8 @@ import org.apache.pekko.http.scaladsl.server.Directives._
 import org.apache.pekko.http.scaladsl.server.Route
 import org.apache.pekko.http.scaladsl.server.directives.ContentTypeResolver.Default
 import org.webjars.WebJarAssetLocator
+
+import scala.util.Try
 import spy.ServiceDependencies
 
 case class AssetsRouting(dependencies: ServiceDependencies) extends Routing {
@@ -40,9 +42,10 @@ case class AssetsRouting(dependencies: ServiceDependencies) extends Routing {
   private def assetsRoutes: Route =
     rejectEmptyResponse {
       path("assets" / Segment / RemainingPath) { (webjar, path) =>
-        respondWithHeaders(clientCacheHeaders) {
-          val resourcePath = assetLocator.getFullPath(webjar, path.toString())
-          getFromResource(resourcePath)
+        // unknown webjar or asset (scanners probing /assets/js/...) : 404, not a 500
+        Try(assetLocator.getFullPath(webjar, path.toString())).toOption match {
+          case Some(resourcePath) => respondWithHeaders(clientCacheHeaders)(getFromResource(resourcePath))
+          case None               => reject
         }
       }
     }

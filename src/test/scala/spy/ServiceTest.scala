@@ -57,6 +57,17 @@ class ServiceTest extends AnyWordSpec with should.Matchers with ScalatestRouteTe
         responseAs[String] should include regex "jQuery JavaScript Library"
       }
     }
+    "Respond 404, not 500, for an unknown webjar" in {
+      Get("/assets/js/app.js") ~> org.apache.pekko.http.scaladsl.server.Route.seal(routes) ~> check {
+        status.intValue shouldBe 404
+      }
+    }
+    "Keep a user agent which is not RFC 9110 compliant" in {
+      val ua = "Mozilla/5.0 (Macintosh) Chrome/131.0.0.0 Safari/537.36; compatible; OAI-SearchBot/1.4; +https://openai.com/searchbot"
+      Get("/api/myclient").withHeaders(org.apache.pekko.http.scaladsl.model.headers.RawHeader("User-Agent", ua)) ~> routes ~> check {
+        responseAs[String] should include("OAI-SearchBot")
+      }
+    }
     "Respond a counters related home page content" in {
       info("The first content page can be slow because of templates runtime compilation")
       Get() ~> routes ~> check {
